@@ -295,6 +295,33 @@ const result = await client.document.generate({
 });
 ```
 
+### Skills from a Local Directory
+
+```typescript
+import { AgentSkill } from "vlmrun";
+
+// Upload a skill folder (with a SKILL.md) and get a skill reference back
+const skill = await client.skills.createFromDirectory({ directory: "./my-skill" });
+
+// Or send it inline, with no upload
+const inlineSkill = AgentSkill.fromDirectory("./my-skill");
+
+const response = await client.image.generate({
+  images: ["receipt.jpg"],
+  config: { skills: [skill] },
+});
+```
+
+### Named Model Execution on Images
+
+```typescript
+const response = await client.image.execute({
+  name: "my-image-agent",
+  version: "latest",
+  urls: ["https://example.com/receipt.jpg"],
+});
+```
+
 ### OpenAI-Compatible Chat Completions
 
 The VLM Run SDK provides OpenAI-compatible chat completions through the agent endpoint. This allows you to use the familiar OpenAI API with VLM Run's powerful vision-language models.

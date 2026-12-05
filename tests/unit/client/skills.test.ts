@@ -416,3 +416,73 @@ describe("Skills", () => {
     });
   });
 });
+
+describe("Skills.createFromDirectory", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { Files } = require("../../../src/client/files");
+
+  let tmp: string;
+  let skillDir: string;
+  let originalHome: string | undefined;
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vlmrun-skill-"));
+    skillDir = path.join(tmp, "my-skill");
+    fs.mkdirSync(skillDir);
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      '---\nname: "invoice-parser"\ndescription: Extracts invoice fields\n---\n# Invoice\n'
+    );
+    originalHome = process.env.HOME;
+    process.env.HOME = tmp;
+  });
+
+  afterEach(() => {
+    process.env.HOME = originalHome;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    jest.restoreAllMocks();
+  });
+
+  it("zips, uploads and creates a skill, returning a reference", async () => {
+    const skills = new Skills({
+      apiKey: "test-api-key",
+      baseURL: "https://api.example.com",
+    } as jest.Mocked<Client>);
+    const upload = jest
+      .spyOn(Files.prototype, "upload")
+      .mockResolvedValue({ id: "file_123" } as any);
+    const request = jest
+      .spyOn(skills["requestor"], "request")
+      .mockResolvedValue([{ id: "skill_001", name: "invoice-parser" }, 200, {}]);
+
+    const skill = await skills.createFromDirectory({ directory: skillDir });
+
+    const uploadArgs = upload.mock.calls[0][0] as any;
+    expect(uploadArgs.purpose).toBe("assistants");
+    expect(uploadArgs.filePath).toMatch(
+      new RegExp(`\\.vlmrun/skill_archives/invoice-parser_[0-9a-f]{8}\\.zip$`)
+    );
+    expect(fs.existsSync(uploadArgs.filePath)).toBe(true);
+    expect(request).toHaveBeenCalledWith("POST", "skills/create", undefined, {
+      file_id: "file_123",
+      name: "invoice-parser",
+      description: "Extracts invoice fields",
+    });
+    expect(skill.toJSON()).toEqual({
+      type: "skill_reference",
+      skill_id: "skill_001",
+      skill_name: "invoice-parser",
+      skill_version: "latest",
+    });
+  });
+
+  it("throws when SKILL.md is missing", async () => {
+    fs.rmSync(path.join(skillDir, "SKILL.md"));
+    const skills = new Skills({ apiKey: "k", baseURL: "https://api.example.com" } as any);
+    await expect(skills.createFromDirectory({ directory: skillDir })).rejects.toThrow(
+      "SKILL.md not found"
+    );
+  });
+});

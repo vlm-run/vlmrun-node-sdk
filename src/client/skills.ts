@@ -2,8 +2,14 @@
  * VLM Run API Skills resource.
  */
 
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { Client, APIRequestor } from "./base_requestor";
+import { Files } from "./files";
 import {
+  AgentSkill,
+  SkillCreateFromDirectoryParams,
   SkillInfo,
   SkillDownloadResponse,
   SkillCreateParams,
@@ -11,6 +17,7 @@ import {
   SkillGetParams,
   SkillListParams,
 } from "./types";
+import { hashDirectory, resolveSkillDirectory, zipDirectory } from "../utils/skill";
 
 export class Skills {
   /**
@@ -29,6 +36,41 @@ export class Skills {
      */
     this.client = client;
     this.requestor = new APIRequestor(client);
+  }
+
+  /**
+   * Upload a local skill directory and create a server-side skill.
+   *
+   * Zips the directory, uploads the archive via the Files API, and creates a
+   * new skill pointing to it.
+   *
+   * @param params.directory - Path to a skill folder containing at least a SKILL.md
+   * @param params.name - Override the skill name (defaults to SKILL.md frontmatter, then the directory name)
+   * @param params.description - Override the description (defaults to SKILL.md frontmatter)
+   * @returns A referenced `AgentSkill` (`type: "skill_reference"`) for the created skill
+   * @throws Error if SKILL.md is missing from the directory
+   */
+  async createFromDirectory(
+    params: SkillCreateFromDirectoryParams
+  ): Promise<AgentSkill> {
+    const { directory } = params;
+    const { name, description } = resolveSkillDirectory(directory, params);
+
+    const archiveDir = path.join(os.homedir(), ".vlmrun", "skill_archives");
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const shortHash = hashDirectory(directory).slice(0, 8);
+    const zipPath = path.join(archiveDir, `${name}_${shortHash}.zip`);
+    fs.writeFileSync(zipPath, zipDirectory(directory));
+
+    const files = new Files({ ...this.client, timeout: 0 });
+    const file = await files.upload({ filePath: zipPath, purpose: "assistants" });
+    const skill = await this.create({ fileId: file.id, name, description });
+
+    return new AgentSkill({
+      type: "skill_reference",
+      skillId: skill.id,
+      skillName: skill.name,
+    });
   }
 
   /**
