@@ -65,6 +65,17 @@ describe("skill directory helpers", () => {
     });
   });
 
+  it("keeps numeric and date-like names as written", () => {
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\nname: 001\ndescription: 2026-12-05\n---\n"
+    );
+    expect(parseSkillFrontmatter(path.join(skillDir, "SKILL.md"))).toEqual({
+      name: "001",
+      description: "2026-12-05",
+    });
+  });
+
   it("includes symlinked files in the archive", () => {
     const shared = path.join(tmp, "shared.md");
     fs.renameSync(path.join(skillDir, "SKILL.md"), shared);

@@ -22,14 +22,14 @@ export function parseSkillFrontmatter(skillMdPath: string): {
   if (!match) return result;
   let data: unknown;
   try {
-    data = yaml.load(match[1]);
+    data = yaml.load(match[1], { schema: yaml.FAILSAFE_SCHEMA });
   } catch {
     return result;
   }
   if (!data || typeof data !== "object") return result;
   const { name, description } = data as Record<string, unknown>;
-  if (name != null) result.name = String(name).trim();
-  if (description != null) result.description = String(description).trim();
+  if (typeof name === "string") result.name = name.trim();
+  if (typeof description === "string") result.description = description.trim();
   return result;
 }
 
