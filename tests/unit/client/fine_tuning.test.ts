@@ -232,3 +232,39 @@ describe('Finetuning', () => {
     });
   });
 });
+
+describe('Finetuning.listModels', () => {
+  const finetuning = new Finetuning({
+    apiKey: 'test-api-key',
+    baseURL: 'https://api.example.com',
+  } as jest.Mocked<Client>);
+
+  it('lists fine-tuned model ids', async () => {
+    const spy = jest
+      .spyOn(finetuning['requestor'], 'request')
+      .mockResolvedValue([['model-a', 'model-b'], 200, {}]);
+
+    const result = await finetuning.listModels({ skip: 5, limit: 2 });
+
+    expect(result).toEqual(['model-a', 'model-b']);
+    expect(spy).toHaveBeenCalledWith('GET', 'models', { skip: 5, limit: 2 });
+  });
+
+  it('defaults skip and limit', async () => {
+    const spy = jest
+      .spyOn(finetuning['requestor'], 'request')
+      .mockResolvedValue([[], 200, {}]);
+
+    await finetuning.listModels();
+
+    expect(spy).toHaveBeenCalledWith('GET', 'models', { skip: 0, limit: 10 });
+  });
+
+  it('throws on a non-array response', async () => {
+    jest
+      .spyOn(finetuning['requestor'], 'request')
+      .mockResolvedValue([{ not: 'a-list' }, 200, {}]);
+
+    await expect(finetuning.listModels()).rejects.toThrow('Expected array response');
+  });
+});

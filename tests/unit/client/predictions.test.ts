@@ -878,3 +878,95 @@ describe("Predictions", () => {
   });
 
 });
+
+describe("ImagePredictions.execute", () => {
+  let imagePredictions: ImagePredictions;
+  let requestMock: jest.SpyInstance;
+
+  beforeEach(() => {
+    imagePredictions = new ImagePredictions({
+      apiKey: "test-api-key",
+      baseURL: "https://api.example.com",
+    } as jest.Mocked<Client>);
+    requestMock = jest.spyOn(imagePredictions["requestor"], "request");
+    (imageUtils.processImage as jest.Mock).mockReturnValue("base64-encoded-image");
+  });
+
+  afterEach(() => {
+    requestMock.mockReset();
+  });
+
+  it("posts to image/execute with defaults", async () => {
+    const mockResponse = { id: "pred_123", status: "pending" };
+    requestMock.mockResolvedValue([mockResponse, 200, {}]);
+
+    const result = await imagePredictions.execute({
+      name: "my-agent",
+      images: ["image1.jpg"],
+    });
+
+    expect(result).toEqual(mockResponse);
+    expect(requestMock).toHaveBeenCalledWith("POST", "image/execute", undefined, {
+      name: "my-agent",
+      version: "latest",
+      images: ["base64-encoded-image"],
+      batch: false,
+      config: {
+        detail: "auto",
+        json_schema: undefined,
+        confidence: false,
+        grounding: false,
+        gql_stmt: null,
+      },
+      metadata: {
+        environment: "dev",
+        session_id: undefined,
+        allow_training: true,
+      },
+      callback_url: undefined,
+    });
+  });
+
+  it("passes urls, version, batch and callbackUrl through", async () => {
+    requestMock.mockResolvedValue([{ id: "pred_456" }, 200, {}]);
+
+    await imagePredictions.execute({
+      name: "my-agent",
+      version: "1.2",
+      urls: ["https://example.com/a.jpg"],
+      batch: true,
+      callbackUrl: "https://example.com/hook",
+    });
+
+    const body = requestMock.mock.calls[0][3];
+    expect(body.version).toBe("1.2");
+    expect(body.images).toEqual(["https://example.com/a.jpg"]);
+    expect(body.batch).toBe(true);
+    expect(body.callback_url).toBe("https://example.com/hook");
+  });
+
+  it("forwards skills and serviceTier in config", async () => {
+    requestMock.mockResolvedValue([{ id: "pred_789" }, 200, {}]);
+
+    await imagePredictions.execute({
+      name: "my-agent",
+      images: ["image1.jpg"],
+      config: {
+        serviceTier: "flex",
+        skills: [{ type: "skill_reference", skillName: "invoice-parser" }],
+      },
+    });
+
+    const body = requestMock.mock.calls[0][3];
+    expect(body.config.service_tier).toBe("flex");
+    expect(body.config.skills).toEqual([
+      { type: "skill_reference", skill_name: "invoice-parser", skill_version: "latest" },
+    ]);
+  });
+
+  it("rejects when neither images nor urls are given", async () => {
+    await expect(imagePredictions.execute({ name: "my-agent" })).rejects.toThrow(
+      "Either `images` or `urls` must be provided"
+    );
+  });
+});

@@ -1,4 +1,5 @@
 import { ZodType } from "zod";
+import { bundleFromDirectory, resolveSkillDirectory } from "../utils/skill";
 
 export type JobStatus = string;
 
@@ -302,6 +303,34 @@ export class AgentSkill {
       params.skillVersion = params.version;
     }
     Object.assign(this, params);
+  }
+
+  /**
+   * Build an inline skill from a local skill directory.
+   *
+   * Zips the directory, base64-encodes it, and returns an `AgentSkill` with
+   * `type: "inline"` that can be sent directly in a request.
+   *
+   * @param directory - Path to a skill folder containing at least a SKILL.md
+   * @param options.name - Override the skill name (defaults to SKILL.md frontmatter, then the directory name)
+   * @param options.description - Override the description (defaults to SKILL.md frontmatter)
+   * @throws Error if SKILL.md is missing from the directory
+   */
+  static fromDirectory(
+    directory: string,
+    options: { name?: string; description?: string } = {}
+  ): AgentSkill {
+    const { name, description } = resolveSkillDirectory(directory, options);
+    return new AgentSkill({
+      type: "inline",
+      name,
+      description,
+      source: {
+        type: "base64",
+        mediaType: "application/zip",
+        data: bundleFromDirectory(directory),
+      },
+    });
   }
 
   toJSON(): Record<string, any> {
@@ -678,6 +707,23 @@ export interface FeedbackSubmitResponse {
   agent_execution_id?: string | null;
   chat_id?: string | null;
   created_at: string;
+}
+
+export interface ImageExecuteParams {
+  name: string;
+  version?: string;
+  images?: string[];
+  urls?: string[];
+  batch?: boolean;
+  config?: GenerationConfigInput;
+  metadata?: RequestMetadataInput;
+  callbackUrl?: string;
+}
+
+export interface SkillCreateFromDirectoryParams {
+  directory: string;
+  name?: string;
+  description?: string;
 }
 
 export interface FileExecuteParams {
