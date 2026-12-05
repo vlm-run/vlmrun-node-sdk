@@ -945,6 +945,25 @@ describe("ImagePredictions.execute", () => {
     expect(body.callback_url).toBe("https://example.com/hook");
   });
 
+  it("forwards skills and serviceTier in config", async () => {
+    requestMock.mockResolvedValue([{ id: "pred_789" }, 200, {}]);
+
+    await imagePredictions.execute({
+      name: "my-agent",
+      images: ["image1.jpg"],
+      config: {
+        serviceTier: "flex",
+        skills: [{ type: "skill_reference", skillName: "invoice-parser" }],
+      },
+    });
+
+    const body = requestMock.mock.calls[0][3];
+    expect(body.config.service_tier).toBe("flex");
+    expect(body.config.skills).toEqual([
+      { type: "skill_reference", skill_name: "invoice-parser", skill_version: "latest" },
+    ]);
+  });
+
   it("rejects when neither images nor urls are given", async () => {
     await expect(imagePredictions.execute({ name: "my-agent" })).rejects.toThrow(
       "Either `images` or `urls` must be provided"

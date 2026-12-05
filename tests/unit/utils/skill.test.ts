@@ -54,6 +54,24 @@ describe("skill directory helpers", () => {
     });
   });
 
+  it("parses YAML comments and block descriptions", () => {
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\nname: invoice-parser # accounts payable\ndescription: >-\n  Extracts invoice\n  fields\n---\n"
+    );
+    expect(parseSkillFrontmatter(path.join(skillDir, "SKILL.md"))).toEqual({
+      name: "invoice-parser",
+      description: "Extracts invoice fields",
+    });
+  });
+
+  it("includes symlinked files in the archive", () => {
+    const shared = path.join(tmp, "shared.md");
+    fs.renameSync(path.join(skillDir, "SKILL.md"), shared);
+    fs.symlinkSync(shared, path.join(skillDir, "SKILL.md"));
+    expect(Object.keys(readZip(zipDirectory(skillDir)))).toContain("SKILL.md");
+  });
+
   it("returns nothing for a SKILL.md without frontmatter", () => {
     fs.writeFileSync(path.join(skillDir, "SKILL.md"), "# No frontmatter\n");
     expect(parseSkillFrontmatter(path.join(skillDir, "SKILL.md"))).toEqual({});

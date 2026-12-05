@@ -285,6 +285,18 @@ export class ImagePredictions extends Predictions {
       );
     }
 
+    const configPayload: Record<string, any> = {
+      detail: config?.detail ?? "auto",
+      json_schema: jsonSchema,
+      skills: config?.skills?.map((s) =>
+        s instanceof AgentSkill ? s.toJSON() : new AgentSkill(s).toJSON()
+      ),
+      confidence: config?.confidence ?? false,
+      grounding: config?.grounding ?? false,
+      gql_stmt: config?.gqlStmt ?? null,
+    };
+    if (config?.serviceTier !== undefined) configPayload.service_tier = config.serviceTier;
+
     const [response] = await this.requestor.request<PredictionResponse>(
       "POST",
       "image/execute",
@@ -294,13 +306,7 @@ export class ImagePredictions extends Predictions {
         version,
         images: imagesData,
         batch,
-        config: {
-          detail: config?.detail ?? "auto",
-          json_schema: jsonSchema,
-          confidence: config?.confidence ?? false,
-          grounding: config?.grounding ?? false,
-          gql_stmt: config?.gqlStmt ?? null,
-        },
+        config: configPayload,
         metadata: {
           environment: metadata?.environment ?? "dev",
           session_id: metadata?.sessionId,

@@ -461,6 +461,7 @@ describe("Skills.createFromDirectory", () => {
 
     const uploadArgs = upload.mock.calls[0][0] as any;
     expect(uploadArgs.purpose).toBe("assistants");
+    expect(uploadArgs.generatePublicUrl).toBe(false);
     expect(uploadArgs.filePath).toMatch(
       new RegExp(`\\.vlmrun/skill_archives/invoice-parser_[0-9a-f]{8}\\.zip$`)
     );
@@ -476,6 +477,26 @@ describe("Skills.createFromDirectory", () => {
       skill_name: "invoice-parser",
       skill_version: "latest",
     });
+  });
+
+  it("keeps the archive inside skill_archives for unsafe names", async () => {
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\nname: ../../evil/x\n---\n"
+    );
+    const skills = new Skills({ apiKey: "k", baseURL: "https://api.example.com" } as any);
+    const upload = jest
+      .spyOn(Files.prototype, "upload")
+      .mockResolvedValue({ id: "file_123" } as any);
+    jest
+      .spyOn(skills["requestor"], "request")
+      .mockResolvedValue([{ id: "skill_002", name: "x" }, 200, {}]);
+
+    await skills.createFromDirectory({ directory: skillDir });
+
+    const zipPath = (upload.mock.calls[0][0] as any).filePath;
+    expect(path.dirname(zipPath)).toBe(path.join(os.homedir(), ".vlmrun", "skill_archives"));
+    expect(path.basename(zipPath)).toMatch(/^x_[0-9a-f]{8}\.zip$/);
   });
 
   it("throws when SKILL.md is missing", async () => {

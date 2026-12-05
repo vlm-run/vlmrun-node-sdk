@@ -59,11 +59,16 @@ export class Skills {
     const archiveDir = path.join(os.homedir(), ".vlmrun", "skill_archives");
     fs.mkdirSync(archiveDir, { recursive: true });
     const shortHash = hashDirectory(directory).slice(0, 8);
-    const zipPath = path.join(archiveDir, `${name}_${shortHash}.zip`);
+    const safeName = path.basename(name).replace(/[^A-Za-z0-9._-]/g, "_");
+    const zipPath = path.join(archiveDir, `${safeName}_${shortHash}.zip`);
     fs.writeFileSync(zipPath, zipDirectory(directory));
 
     const files = new Files({ ...this.client, timeout: 0 });
-    const file = await files.upload({ filePath: zipPath, purpose: "assistants" });
+    const file = await files.upload({
+      filePath: zipPath,
+      purpose: "assistants",
+      generatePublicUrl: false,
+    });
     const skill = await this.create({ fileId: file.id, name, description });
 
     return new AgentSkill({

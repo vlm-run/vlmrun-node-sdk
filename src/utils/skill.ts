@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as crypto from "crypto";
 import * as zlib from "zlib";
+import * as yaml from "js-yaml";
 
 const FRONTMATTER_RE = /^---\s*\n([\s\S]*?)\n---/;
 
@@ -19,18 +20,17 @@ export function parseSkillFrontmatter(skillMdPath: string): {
   const match = FRONTMATTER_RE.exec(text);
   const result: { name?: string; description?: string } = {};
   if (!match) return result;
-  for (const line of match[1].split(/\r?\n/)) {
-    if (line.startsWith("name:")) {
-      result.name = stripQuotes(line.slice("name:".length));
-    } else if (line.startsWith("description:")) {
-      result.description = stripQuotes(line.slice("description:".length));
-    }
+  let data: unknown;
+  try {
+    data = yaml.load(match[1]);
+  } catch {
+    return result;
   }
+  if (!data || typeof data !== "object") return result;
+  const { name, description } = data as Record<string, unknown>;
+  if (name != null) result.name = String(name).trim();
+  if (description != null) result.description = String(description).trim();
   return result;
-}
-
-function stripQuotes(value: string): string {
-  return value.trim().replace(/^["']+|["']+$/g, "");
 }
 
 /**
@@ -42,8 +42,12 @@ function listFiles(directory: string): string[] {
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
+      const isFile =
+        entry.isFile() ||
+        (entry.isSymbolicLink() &&
+          fs.statSync(full, { throwIfNoEntry: false })?.isFile());
       if (entry.isDirectory()) walk(full);
-      else if (entry.isFile()) files.push(path.relative(directory, full).split(path.sep).join("/"));
+      else if (isFile) files.push(path.relative(directory, full).split(path.sep).join("/"));
     }
   };
   walk(directory);
