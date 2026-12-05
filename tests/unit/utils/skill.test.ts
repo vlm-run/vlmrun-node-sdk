@@ -76,6 +76,23 @@ describe("skill directory helpers", () => {
     });
   });
 
+  it("treats YAML nulls as absent", () => {
+    fs.writeFileSync(path.join(skillDir, "SKILL.md"), "---\nname: null\ndescription: ~\n---\n");
+    expect(parseSkillFrontmatter(path.join(skillDir, "SKILL.md"))).toEqual({});
+    expect(resolveSkillDirectory(skillDir).name).toBe("my-skill");
+  });
+
+  it("resolves merge keys and tolerates explicit tags", () => {
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\ndefaults: &d\n  description: Reads receipts\n<<: *d\nname: receipt-reader\nmetadata: {redact: !!bool true}\n---\n"
+    );
+    expect(parseSkillFrontmatter(path.join(skillDir, "SKILL.md"))).toEqual({
+      name: "receipt-reader",
+      description: "Reads receipts",
+    });
+  });
+
   it("includes symlinked files in the archive", () => {
     const shared = path.join(tmp, "shared.md");
     fs.renameSync(path.join(skillDir, "SKILL.md"), shared);

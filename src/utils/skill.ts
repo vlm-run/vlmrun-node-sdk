@@ -6,6 +6,23 @@ import * as yaml from "js-yaml";
 
 const FRONTMATTER_RE = /^---\s*\n([\s\S]*?)\n---/;
 
+// Keep unquoted scalars as written (e.g. `001`, `2026-12-05`) while still
+// resolving nulls, merge keys and explicit `!!` tags.
+const yamlTypes = (yaml as unknown as { types: Record<string, yaml.Type> }).types;
+const FRONTMATTER_SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
+  implicit: [yamlTypes.null, yamlTypes.merge],
+  explicit: [
+    yamlTypes.bool,
+    yamlTypes.int,
+    yamlTypes.float,
+    yamlTypes.timestamp,
+    yamlTypes.binary,
+    yamlTypes.omap,
+    yamlTypes.pairs,
+    yamlTypes.set,
+  ],
+});
+
 /**
  * Extract `name` and `description` from a SKILL.md YAML frontmatter.
  *
@@ -22,7 +39,7 @@ export function parseSkillFrontmatter(skillMdPath: string): {
   if (!match) return result;
   let data: unknown;
   try {
-    data = yaml.load(match[1], { schema: yaml.FAILSAFE_SCHEMA });
+    data = yaml.load(match[1], { schema: FRONTMATTER_SCHEMA });
   } catch {
     return result;
   }
