@@ -76,6 +76,50 @@ describe("Predictions", () => {
         expect(requestMock).toHaveBeenCalledWith("GET", "predictions/pred_123");
       });
     });
+
+    describe("wait", () => {
+      it("should return immediately when completed", async () => {
+        const mockResponse = { id: "pred_123", status: "completed" };
+        requestMock.mockResolvedValue([mockResponse, 200, {}]);
+
+        const result = await predictions.wait("pred_123");
+
+        expect(result).toEqual(mockResponse);
+        expect(requestMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("should default to 600s timeout and 5s sleep", async () => {
+        const setTimeoutSpy = jest
+          .spyOn(global, "setTimeout")
+          .mockImplementation((cb: any) => {
+            cb();
+            return 0 as any;
+          });
+        requestMock
+          .mockResolvedValueOnce([{ id: "pred_123", status: "pending" }, 200, {}])
+          .mockResolvedValueOnce([{ id: "pred_123", status: "completed" }, 200, {}]);
+
+        try {
+          const result = await predictions.wait("pred_123");
+          expect(result.status).toBe("completed");
+          expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 5000);
+        } finally {
+          setTimeoutSpy.mockRestore();
+        }
+      });
+
+      it("should throw RequestTimeoutError when prediction does not complete", async () => {
+        requestMock.mockResolvedValue([
+          { id: "pred_123", status: "pending" },
+          200,
+          {},
+        ]);
+
+        await expect(predictions.wait("pred_123", 0.01, 0.005)).rejects.toThrow(
+          "Prediction pred_123 did not complete within 0.01 seconds"
+        );
+      });
+    });
   });
 
   describe("ImagePredictions", () => {
@@ -870,6 +914,49 @@ describe("Predictions", () => {
           expect.objectContaining({
             config: expect.objectContaining({
               json_schema: {},
+            }),
+          })
+        );
+      });
+
+      it("should forward skills, serviceTier, video options, and pageIndices in config", async () => {
+        const mockResponse = {
+          id: "pred_999",
+          status: "completed",
+          response: { result: "ok" },
+          created_at: "2023-01-01T00:00:00Z",
+        };
+        requestMock.mockResolvedValue([mockResponse, 200, {}]);
+
+        await documentPredictions.execute({
+          name: "test-agent",
+          fileId: "file_123",
+          config: {
+            skills: [{ skillName: "invoice-parser", skillVersion: "1.0.0" }],
+            serviceTier: "flex",
+            videoSegmentDuration: 30,
+            videoFramesPerSegment: 4,
+            pageIndices: [0, 2],
+          },
+        });
+
+        expect(requestMock).toHaveBeenCalledWith(
+          "POST",
+          "/document/execute",
+          undefined,
+          expect.objectContaining({
+            config: expect.objectContaining({
+              skills: [
+                {
+                  type: "skill_reference",
+                  skill_name: "invoice-parser",
+                  skill_version: "1.0.0",
+                },
+              ],
+              service_tier: "flex",
+              video_segment_duration: 30,
+              video_frames_per_segment: 4,
+              page_indices: [0, 2],
             }),
           })
         );
