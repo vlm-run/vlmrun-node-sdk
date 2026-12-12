@@ -73,7 +73,7 @@ export class Predictions {
     const startTime = Date.now();
     const timeoutMs = timeout * 1000;
 
-    while (Date.now() - startTime < timeoutMs) {
+    while (true) {
       const response = await this.get(id);
       if (response.status === "completed") {
         return response;
