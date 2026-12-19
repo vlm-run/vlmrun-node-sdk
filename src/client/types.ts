@@ -1,4 +1,7 @@
+import * as fs from "fs";
+import * as path from "path";
 import { ZodType } from "zod";
+import { convertToJsonSchema } from "../utils/utils";
 
 export type JobStatus = string;
 
@@ -327,6 +330,37 @@ export class AgentSkill {
     }
 
     return json;
+  }
+
+  /**
+   * Build an inline `AgentSkill` from a local skill directory containing a `SKILL.md`.
+   */
+  static fromDirectory(
+    directory: string,
+    options: { name?: string; description?: string } = {}
+  ): AgentSkill {
+    const skillMd = path.join(directory, "SKILL.md");
+    if (!fs.existsSync(skillMd)) {
+      throw new Error(`SKILL.md not found in ${directory}`);
+    }
+
+    // Lazy require to avoid circular imports with skills.ts
+    const {
+      bundleFromDirectory,
+      parseSkillFrontmatter,
+    } = require("./skills") as typeof import("./skills");
+
+    const fm = parseSkillFrontmatter(skillMd);
+    return new AgentSkill({
+      type: "inline",
+      name: options.name || fm.name || path.basename(directory),
+      description: options.description || fm.description || "",
+      source: {
+        type: "base64",
+        mediaType: "application/zip",
+        data: bundleFromDirectory(directory),
+      },
+    });
   }
 }
 
@@ -680,6 +714,17 @@ export interface FeedbackSubmitResponse {
   created_at: string;
 }
 
+export interface ImageExecuteParams {
+  name: string;
+  version?: string;
+  images?: string[];
+  urls?: string[];
+  batch?: boolean;
+  config?: GenerationConfigInput;
+  metadata?: RequestMetadataInput;
+  callbackUrl?: string;
+}
+
 export interface FileExecuteParams {
   name: string;
   version?: string;
@@ -722,6 +767,8 @@ export interface AgentCreationResponse {
   status: JobStatus;
 }
 
+export type AgentExecutionMode = "agent" | "program";
+
 export type AgentExecutionConfigParams = {
   prompt?: string;
   responseModel?: ZodType;
@@ -729,10 +776,12 @@ export type AgentExecutionConfigParams = {
   skills?: AgentSkillInput[];
   serviceTier?: "auto" | "default" | "standard" | "flex" | "priority" | null;
   orchestrationMode?: boolean | null;
+  mode?: AgentExecutionMode | null;
 };
 
 export class AgentExecutionConfig {
   prompt?: string;
+  responseModel?: ZodType;
   jsonSchema?: Record<string, any>;
   skills?: AgentSkillInput[];
   /**
@@ -748,15 +797,35 @@ export class AgentExecutionConfig {
    * omitted, the server default applies.
    */
   orchestrationMode?: boolean | null;
+  /**
+   * Orion-2 only (ignored for other models). `program` (default): run cached
+   * skill `pipeline.py` as fixed code when available. `agent`: run the full
+   * LLM agent loop. When omitted, the server default applies.
+   */
+  mode?: AgentExecutionMode | null;
 
   constructor(params: Partial<AgentExecutionConfig> = {}) {
+    if (params.responseModel && params.jsonSchema) {
+      throw new Error(
+        "`responseModel` and `jsonSchema` cannot be used together, please provide only one."
+      );
+    }
     Object.assign(this, params);
   }
 
   toJSON() {
+    if (this.responseModel && this.jsonSchema) {
+      throw new Error(
+        "`responseModel` and `jsonSchema` cannot be used together, please provide only one."
+      );
+    }
+    const jsonSchema = this.responseModel
+      ? convertToJsonSchema(this.responseModel)
+      : this.jsonSchema;
+
     const json: Record<string, any> = {
       prompt: this.prompt,
-      json_schema: this.jsonSchema,
+      json_schema: jsonSchema,
       skills: this.skills?.map((s) =>
         s instanceof AgentSkill ? s.toJSON() : new AgentSkill(s).toJSON()
       ),
@@ -764,6 +833,7 @@ export class AgentExecutionConfig {
     if (this.serviceTier !== undefined) json.service_tier = this.serviceTier;
     if (this.orchestrationMode !== undefined)
       json.orchestration_mode = this.orchestrationMode;
+    if (this.mode !== undefined) json.mode = this.mode;
     return json;
   }
 }
@@ -779,6 +849,7 @@ export type AgentCreationConfigParams = {
 
 export class AgentCreationConfig {
   prompt?: string;
+  responseModel?: ZodType;
   jsonSchema?: Record<string, any>;
   skills?: AgentSkillInput[];
   /**
@@ -796,13 +867,27 @@ export class AgentCreationConfig {
   orchestrationMode?: boolean | null;
 
   constructor(params: Partial<AgentCreationConfig> = {}) {
+    if (params.responseModel && params.jsonSchema) {
+      throw new Error(
+        "`responseModel` and `jsonSchema` cannot be used together, please provide only one."
+      );
+    }
     Object.assign(this, params);
   }
 
   toJSON() {
+    if (this.responseModel && this.jsonSchema) {
+      throw new Error(
+        "`responseModel` and `jsonSchema` cannot be used together, please provide only one."
+      );
+    }
+    const jsonSchema = this.responseModel
+      ? convertToJsonSchema(this.responseModel)
+      : this.jsonSchema;
+
     const json: Record<string, any> = {
       prompt: this.prompt,
-      json_schema: this.jsonSchema,
+      json_schema: jsonSchema,
       skills: this.skills?.map((s) =>
         s instanceof AgentSkill ? s.toJSON() : new AgentSkill(s).toJSON()
       ),
@@ -905,6 +990,12 @@ export interface SkillCreateParams {
 export interface SkillUpdateParams {
   skillId: string;
   fileId?: string;
+  description?: string;
+}
+
+export interface SkillCreateFromDirectoryParams {
+  directory: string;
+  name?: string;
   description?: string;
 }
 

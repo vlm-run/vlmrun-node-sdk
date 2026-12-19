@@ -414,23 +414,66 @@ describe("Agent", () => {
       expect(mockOpenAI).toHaveBeenCalledTimes(1);
     });
 
-    it("should use client timeout and maxRetries when provided", () => {
-      const clientWithOptions: jest.Mocked<Client> = {
+    it("should enforce a 600s timeout floor and preserve longer client timeouts", () => {
+      const clientWithShortTimeout: jest.Mocked<Client> = {
         apiKey: "test-api-key",
         baseURL: "https://agent.vlm.run/v1",
         timeout: 30000,
         maxRetries: 3,
       } as jest.Mocked<Client>;
 
-      const agentWithOptions = new Agent(clientWithOptions);
-      agentWithOptions.completions;
+      const agentShort = new Agent(clientWithShortTimeout);
+      agentShort.completions;
 
       expect(mockOpenAI).toHaveBeenCalledWith({
         apiKey: "test-api-key",
         baseURL: "https://agent.vlm.run/v1/openai",
-        timeout: 30000,
+        timeout: 600000,
         maxRetries: 3,
       });
+
+      mockOpenAI.mockClear();
+      const clientWithLongTimeout: jest.Mocked<Client> = {
+        apiKey: "test-api-key",
+        baseURL: "https://agent.vlm.run/v1",
+        timeout: 900000,
+        maxRetries: 2,
+      } as jest.Mocked<Client>;
+
+      const agentLong = new Agent(clientWithLongTimeout);
+      agentLong.completions;
+
+      expect(mockOpenAI).toHaveBeenCalledWith({
+        apiKey: "test-api-key",
+        baseURL: "https://agent.vlm.run/v1/openai",
+        timeout: 900000,
+        maxRetries: 2,
+      });
+    });
+
+    it("should serialize mode and Zod responseModel in AgentExecutionConfig", () => {
+      const { z } = require("zod");
+      const { AgentExecutionConfig } = require("../../../src/client/types");
+
+      const schema = z.object({ total: z.number() });
+      const cfg = new AgentExecutionConfig({
+        prompt: "Extract total",
+        mode: "program",
+        responseModel: schema,
+      });
+
+      const serialized = cfg.toJSON();
+      expect(serialized.mode).toBe("program");
+      expect(serialized.json_schema).toBeDefined();
+      expect(serialized.json_schema.properties.total.type).toBe("number");
+
+      expect(
+        () =>
+          new AgentExecutionConfig({
+            responseModel: schema,
+            jsonSchema: { type: "object" },
+          }),
+      ).toThrow("cannot be used together");
     });
 
     it("should allow calling create on completions", async () => {

@@ -874,7 +874,73 @@ describe("Predictions", () => {
           })
         );
       });
+
+      it("should forward full GenerationConfig fields in FilePredictions.execute", async () => {
+        const mockResponse = { id: "pred_exec_1", status: "completed" };
+        requestMock.mockResolvedValue([mockResponse, 200, {}]);
+
+        await documentPredictions.execute({
+          name: "my-extractor",
+          url: "https://example.com/doc.pdf",
+          config: {
+            serviceTier: "priority",
+            pageIndices: [0, 1],
+            skills: [{ skillId: "skill_1" }],
+          },
+        });
+
+        expect(requestMock).toHaveBeenCalledWith(
+          "POST",
+          "/document/execute",
+          undefined,
+          expect.objectContaining({
+            config: expect.objectContaining({
+              service_tier: "priority",
+              page_indices: [0, 1],
+              skills: [
+                {
+                  type: "skill_reference",
+                  skill_id: "skill_1",
+                  skill_version: "latest",
+                },
+              ],
+            }),
+          })
+        );
+      });
     });
   });
 
+  describe("ImagePredictions.execute", () => {
+    it("should POST to image/execute with named model and urls", async () => {
+      const imagePredictions = new ImagePredictions(client);
+      const mockResponse = { id: "pred_img_exec", status: "completed" };
+      const reqMock = jest
+        .spyOn(imagePredictions["requestor"], "request")
+        .mockResolvedValue([mockResponse, 200, {}]);
+
+      const result = await imagePredictions.execute({
+        name: "my-image-model",
+        version: "v2",
+        urls: ["https://example.com/photo.jpg"],
+        config: { serviceTier: "flex" },
+      });
+
+      expect(result).toEqual(mockResponse);
+      expect(reqMock).toHaveBeenCalledWith(
+        "POST",
+        "image/execute",
+        undefined,
+        expect.objectContaining({
+          name: "my-image-model",
+          version: "v2",
+          images: ["https://example.com/photo.jpg"],
+          batch: false,
+          config: expect.objectContaining({
+            service_tier: "flex",
+          }),
+        })
+      );
+    });
+  });
 });

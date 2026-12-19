@@ -3,6 +3,7 @@ import {
   PredictionResponse,
   ListParams,
   ImagePredictionParams,
+  ImageExecuteParams,
   FilePredictionParams,
   FileExecuteParams,
   SchemaResponse,
@@ -59,16 +60,16 @@ export class Predictions {
 
   /**
    * Wait for prediction to complete
-   * @param params.id - ID of prediction to wait for
-   * @param params.timeout - Timeout in seconds (default: 60)
-   * @param params.sleep - Sleep time in seconds (default: 1)
+   * @param id - ID of prediction to wait for
+   * @param timeout - Timeout in seconds (default: 600)
+   * @param sleep - Sleep time in seconds (default: 5)
    * @returns Promise containing the prediction response
-   * @throws TimeoutError if prediction doesn't complete within timeout
+   * @throws RequestTimeoutError if prediction doesn't complete within timeout
    */
   async wait(
     id: string,
-    timeout: number = 60,
-    sleep: number = 1
+    timeout: number = 600,
+    sleep: number = 5
   ): Promise<PredictionResponse> {
     const startTime = Date.now();
     const timeoutMs = timeout * 1000;
@@ -246,6 +247,80 @@ export class ImagePredictions extends Predictions {
     if (domain) {
       this._castResponseToSchema(response, domain, config);
     }
+
+    return response;
+  }
+
+  /**
+   * Execute a named model on images.
+   * @param params - Execution parameters
+   * @returns Promise containing the prediction response
+   */
+  async execute(params: ImageExecuteParams): Promise<PredictionResponse> {
+    const {
+      name,
+      version = "latest",
+      images,
+      urls,
+      batch = false,
+      config,
+      metadata,
+      callbackUrl,
+    } = params;
+
+    const imagesData = this._handleImagesOrUrls(images, urls);
+
+    let jsonSchema = config?.jsonSchema;
+    if (config && "responseModel" in config && config.responseModel) {
+      jsonSchema = convertToJsonSchema(
+        config.responseModel,
+        config.zodToJsonParams
+      );
+    }
+
+    const serializedSkills = config?.skills?.map((s) =>
+      s instanceof AgentSkill ? s.toJSON() : new AgentSkill(s).toJSON()
+    );
+
+    const configPayload: Record<string, any> = {
+      detail: config?.detail ?? "auto",
+      json_schema: jsonSchema,
+      skills: serializedSkills,
+      confidence: config?.confidence ?? false,
+      grounding: config?.grounding ?? false,
+      gql_stmt: config?.gqlStmt ?? null,
+    };
+    if (config?.serviceTier !== undefined)
+      configPayload.service_tier = config.serviceTier;
+    if (config?.videoSegmentDuration !== undefined)
+      configPayload.video_segment_duration = config.videoSegmentDuration;
+    if (config?.videoFramesPerSegment !== undefined)
+      configPayload.video_frames_per_segment = config.videoFramesPerSegment;
+    if (config?.pageIndices !== undefined)
+      configPayload.page_indices = config.pageIndices;
+
+    const data: Record<string, any> = {
+      name,
+      version,
+      images: imagesData,
+      batch,
+      callback_url: callbackUrl,
+      config: configPayload,
+      metadata: {
+        environment: metadata?.environment ?? "dev",
+        session_id: metadata?.sessionId,
+        allow_training: metadata?.allowTraining ?? true,
+      },
+    };
+
+    const [response] = await this.requestor.request<PredictionResponse>(
+      "POST",
+      "image/execute",
+      undefined,
+      data
+    );
+
+    this._castResponseToSchema(response, name, config);
 
     return response;
   }
@@ -433,6 +508,27 @@ export class FilePredictions extends Predictions {
       );
     }
 
+    const serializedSkills = config?.skills?.map((s) =>
+      s instanceof AgentSkill ? s.toJSON() : new AgentSkill(s).toJSON()
+    );
+
+    const configPayload: Record<string, any> = {
+      detail: config?.detail ?? "auto",
+      json_schema: jsonSchema,
+      skills: serializedSkills,
+      confidence: config?.confidence ?? false,
+      grounding: config?.grounding ?? false,
+      gql_stmt: config?.gqlStmt ?? null,
+    };
+    if (config?.serviceTier !== undefined)
+      configPayload.service_tier = config.serviceTier;
+    if (config?.videoSegmentDuration !== undefined)
+      configPayload.video_segment_duration = config.videoSegmentDuration;
+    if (config?.videoFramesPerSegment !== undefined)
+      configPayload.video_frames_per_segment = config.videoFramesPerSegment;
+    if (config?.pageIndices !== undefined)
+      configPayload.page_indices = config.pageIndices;
+
     const [response] = await this.requestor.request<PredictionResponse>(
       "POST",
       `/${this.route}/execute`,
@@ -442,13 +538,7 @@ export class FilePredictions extends Predictions {
         version,
         ...fileOrUrl,
         batch,
-        config: {
-          detail: config?.detail ?? "auto",
-          json_schema: jsonSchema,
-          confidence: config?.confidence ?? false,
-          grounding: config?.grounding ?? false,
-          gql_stmt: config?.gqlStmt ?? null,
-        },
+        config: configPayload,
         metadata: {
           environment: metadata?.environment ?? "dev",
           session_id: metadata?.sessionId,
