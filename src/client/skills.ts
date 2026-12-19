@@ -53,6 +53,14 @@ function collectFilesSorted(directory: string): string[] {
         walk(fullPath);
       } else if (entry.isFile()) {
         results.push(fullPath);
+      } else if (entry.isSymbolicLink()) {
+        try {
+          if (fs.statSync(fullPath).isFile()) {
+            results.push(fullPath);
+          }
+        } catch {
+          // Skip broken symlinks
+        }
       }
     }
   };
@@ -144,14 +152,25 @@ export function parseSkillFrontmatter(skillMdPath: string): {
   let description: string | undefined;
 
   if (match) {
-    for (const line of match[1].split(/\r?\n/)) {
+    const lines = match[1].split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       if (line.startsWith("name:")) {
         name = line.slice("name:".length).trim().replace(/^["']|["']$/g, "");
       } else if (line.startsWith("description:")) {
-        description = line
-          .slice("description:".length)
-          .trim()
-          .replace(/^["']|["']$/g, "");
+        const raw = line.slice("description:".length).trim();
+        if (/^[|>][-+]?$/.test(raw)) {
+          const blockLines: string[] = [];
+          while (i + 1 < lines.length && /^[ \t]+/.test(lines[i + 1])) {
+            i++;
+            blockLines.push(lines[i].trim());
+          }
+          description = raw.startsWith(">")
+            ? blockLines.join(" ")
+            : blockLines.join("\n");
+        } else {
+          description = raw.replace(/^["']|["']$/g, "");
+        }
       }
     }
   }
@@ -381,7 +400,9 @@ export class Skills {
     fs.mkdirSync(archiveDir, { recursive: true });
 
     const shortHash = hashDirectory(directory).slice(0, 8);
-    const zipPath = path.join(archiveDir, `${skillName}_${shortHash}.zip`);
+    const safeName =
+      skillName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "_") || "skill";
+    const zipPath = path.join(archiveDir, `${safeName}_${shortHash}.zip`);
     fs.writeFileSync(zipPath, zipDirectoryToBuffer(directory));
 
     const files = new Files({ ...this.client, timeout: 0 });

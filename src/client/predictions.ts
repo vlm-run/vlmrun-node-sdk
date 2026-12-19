@@ -74,12 +74,20 @@ export class Predictions {
     const startTime = Date.now();
     const timeoutMs = timeout * 1000;
 
-    while (Date.now() - startTime < timeoutMs) {
+    while (true) {
       const response = await this.get(id);
       if (response.status === "completed") {
         return response;
       }
-      await new Promise((resolve) => setTimeout(resolve, sleep * 1000));
+
+      const elapsed = Date.now() - startTime;
+      if (elapsed >= timeoutMs) {
+        break;
+      }
+
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(sleep * 1000, timeoutMs - elapsed))
+      );
     }
 
     throw new RequestTimeoutError(
