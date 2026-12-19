@@ -415,4 +415,76 @@ describe("Skills", () => {
       ).rejects.toThrow("Expected object response");
     });
   });
+
+  describe("directory helpers and AgentSkill.fromDirectory", () => {
+    const fs = require("fs");
+    const os = require("os");
+    const path = require("path");
+    const {
+      parseSkillFrontmatter,
+      bundleFromDirectory,
+      hashDirectory,
+    } = require("../../../src/client/skills");
+    const { AgentSkill } = require("../../../src/client/types");
+
+    let tmpDir: string;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vlmrun-skill-test-"));
+      fs.writeFileSync(
+        path.join(tmpDir, "SKILL.md"),
+        "---\nname: invoice-helper\ndescription: Extract invoice fields\n---\n# Body\n"
+      );
+      fs.mkdirSync(path.join(tmpDir, "scripts"));
+      fs.writeFileSync(path.join(tmpDir, "scripts", "run.py"), "print('hi')\n");
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it("parses frontmatter, hashes deterministically, and builds inline AgentSkill", () => {
+      const fm = parseSkillFrontmatter(path.join(tmpDir, "SKILL.md"));
+      expect(fm).toEqual({
+        name: "invoice-helper",
+        description: "Extract invoice fields",
+      });
+
+      const h1 = hashDirectory(tmpDir);
+      const h2 = hashDirectory(tmpDir);
+      expect(h1).toBe(h2);
+      expect(h1).toHaveLength(64);
+
+      const b64 = bundleFromDirectory(tmpDir);
+      const zipBuf = Buffer.from(b64, "base64");
+      // ZIP local file header signature PK\x03\x04
+      expect(zipBuf.readUInt32LE(0)).toBe(0x04034b50);
+
+      const skill = AgentSkill.fromDirectory(tmpDir);
+      expect(skill.type).toBe("inline");
+      expect(skill.name).toBe("invoice-helper");
+      expect(skill.description).toBe("Extract invoice fields");
+      expect(skill.toJSON()).toEqual({
+        type: "inline",
+        name: "invoice-helper",
+        description: "Extract invoice fields",
+        source: {
+          type: "base64",
+          media_type: "application/zip",
+          data: b64,
+        },
+      });
+    });
+
+    it("throws when SKILL.md is missing", () => {
+      const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "vlmrun-empty-"));
+      try {
+        expect(() => AgentSkill.fromDirectory(emptyDir)).toThrow(
+          "SKILL.md not found"
+        );
+      } finally {
+        fs.rmSync(emptyDir, { recursive: true, force: true });
+      }
+    });
+  });
 });

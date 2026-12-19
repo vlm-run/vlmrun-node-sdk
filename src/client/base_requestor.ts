@@ -34,12 +34,16 @@ export class APIRequestor {
     this.timeout = client.timeout ?? DEFAULT_TIMEOUT;
     this.maxRetries = client.maxRetries ?? DEFAULT_MAX_RETRIES;
 
+    const defaultHeaders: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (client.apiKey) {
+      defaultHeaders.Authorization = `Bearer ${client.apiKey}`;
+    }
+
     this.axios = axios.create({
       baseURL: client.baseURL,
-      headers: {
-        Authorization: `Bearer ${client.apiKey}`,
-        "Content-Type": "application/json",
-      },
+      headers: defaultHeaders,
       timeout: this.timeout,
     });
 

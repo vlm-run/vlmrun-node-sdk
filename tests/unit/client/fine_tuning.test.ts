@@ -231,4 +231,34 @@ describe('Finetuning', () => {
       })).rejects.toThrow('Detail level is not supported for fine-tuned model predictions');
     });
   });
+
+  describe('listModels', () => {
+    it('should list fine-tuning models with default pagination', async () => {
+      const mockModels = ['ft:model-1', 'ft:model-2'];
+      jest.spyOn(finetuning['requestor'], 'request').mockResolvedValue([mockModels, 200, {}]);
+
+      const result = await finetuning.listModels();
+
+      expect(result).toEqual(mockModels);
+      expect(finetuning['requestor'].request).toHaveBeenCalledWith(
+        'GET',
+        'models',
+        { skip: 0, limit: 10 }
+      );
+    });
+
+    it('should list fine-tuning models with custom pagination', async () => {
+      const mockModels = ['ft:model-3'];
+      jest.spyOn(finetuning['requestor'], 'request').mockResolvedValue([mockModels, 200, {}]);
+
+      const result = await finetuning.listModels({ skip: 5, limit: 20 });
+
+      expect(result).toEqual(mockModels);
+      expect(finetuning['requestor'].request).toHaveBeenCalledWith(
+        'GET',
+        'models',
+        { skip: 5, limit: 20 }
+      );
+    });
+  });
 });

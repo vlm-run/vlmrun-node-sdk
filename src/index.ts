@@ -18,6 +18,7 @@ import { Skills } from "./client/skills";
 import { Executions } from "./client/executions";
 import { Domains } from "./client/domains";
 import { Artifacts } from "./client/artifacts";
+import { ConfigurationError } from "./client/exceptions";
 
 export * from "./client/types";
 export * from "./client/base_requestor";
@@ -36,11 +37,22 @@ export * from "./client/systemone";
 
 export * from "./utils";
 
+export const DEFAULT_BASE_URL = "https://api.vlm.run/v1";
+
 export interface VlmRunConfig {
-  apiKey: string;
+  /** API key for authentication. Falls back to `VLMRUN_API_KEY` environment variable. */
+  apiKey?: string;
+  /** Base URL for the VLM Run API. Falls back to `VLMRUN_BASE_URL` or `https://api.vlm.run/v1`. */
   baseURL?: string;
+  /** Request timeout in milliseconds (default: 120000). */
   timeout?: number;
+  /** Maximum number of retry attempts for failed requests (default: 5). */
   maxRetries?: number;
+  /**
+   * When `true` (default), missing API keys throw `ConfigurationError`.
+   * Set to `false` for gateway-only usage where an API key is optional.
+   */
+  requireApiKey?: boolean;
 }
 
 export class VlmRun {
@@ -64,10 +76,28 @@ export class VlmRun {
   readonly domains: Domains;
   readonly artifacts: Artifacts;
 
-  constructor(config: VlmRunConfig) {
+  constructor(config: VlmRunConfig = {}) {
+    const requireApiKey = config.requireApiKey ?? true;
+    const envApiKey =
+      typeof process !== "undefined" ? process.env?.VLMRUN_API_KEY : undefined;
+    const envBaseURL =
+      typeof process !== "undefined" ? process.env?.VLMRUN_BASE_URL : undefined;
+
+    const apiKey = config.apiKey || envApiKey || "";
+    if (!apiKey && requireApiKey) {
+      throw new ConfigurationError(
+        "Missing API key",
+        "missing_api_key",
+        "Provide `apiKey` in VlmRunConfig or set the `VLMRUN_API_KEY` environment variable. " +
+          "Set `requireApiKey: false` for gateway-only usage without an API key."
+      );
+    }
+
+    const baseURL = config.baseURL ?? (envBaseURL || DEFAULT_BASE_URL);
+
     this.client = {
-      apiKey: config.apiKey,
-      baseURL: config.baseURL ?? "https://api.vlm.run/v1",
+      apiKey,
+      baseURL,
       timeout: config.timeout,
       maxRetries: config.maxRetries,
     };

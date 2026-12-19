@@ -144,3 +144,35 @@ describe("Domains class methods", () => {
     });
   });
 });
+
+describe("VlmRun configuration and env fallbacks", () => {
+  const origApiKey = process.env.VLMRUN_API_KEY;
+  const origBaseUrl = process.env.VLMRUN_BASE_URL;
+
+  afterEach(() => {
+    if (origApiKey === undefined) delete process.env.VLMRUN_API_KEY;
+    else process.env.VLMRUN_API_KEY = origApiKey;
+    if (origBaseUrl === undefined) delete process.env.VLMRUN_BASE_URL;
+    else process.env.VLMRUN_BASE_URL = origBaseUrl;
+  });
+
+  it("reads apiKey and baseURL from VLMRUN_API_KEY and VLMRUN_BASE_URL", () => {
+    process.env.VLMRUN_API_KEY = "env-key";
+    process.env.VLMRUN_BASE_URL = "https://env.api.vlm.run/v1";
+
+    const client = new VlmRun();
+    expect(client["client"].apiKey).toBe("env-key");
+    expect(client["client"].baseURL).toBe("https://env.api.vlm.run/v1");
+  });
+
+  it("throws ConfigurationError when apiKey is missing and requireApiKey is true", () => {
+    delete process.env.VLMRUN_API_KEY;
+    expect(() => new VlmRun()).toThrow("Missing API key");
+  });
+
+  it("allows omitting apiKey when requireApiKey is false", () => {
+    delete process.env.VLMRUN_API_KEY;
+    const client = new VlmRun({ requireApiKey: false });
+    expect(client["client"].apiKey).toBe("");
+  });
+});

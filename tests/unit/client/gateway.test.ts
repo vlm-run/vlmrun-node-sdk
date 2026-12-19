@@ -31,6 +31,7 @@ describe("Gateway", () => {
     mockTranscriptions.create.mockClear();
     mockModelsList.mockClear();
     mockedAxios.get.mockReset();
+    delete process.env.VLMRUN_GATEWAY_BASE_URL;
     delete process.env.VLMRUN_GATEWAY_URL;
 
     client = {
@@ -50,6 +51,13 @@ describe("Gateway", () => {
       process.env.VLMRUN_GATEWAY_URL = "https://custom.gateway.dev/v1";
       const gateway = new Gateway(client);
       expect(gateway.baseUrl).toBe("https://custom.gateway.dev/v1");
+    });
+
+    it("prefers VLMRUN_GATEWAY_BASE_URL over VLMRUN_GATEWAY_URL", () => {
+      process.env.VLMRUN_GATEWAY_BASE_URL = "https://base.gateway.dev/v1";
+      process.env.VLMRUN_GATEWAY_URL = "https://legacy.gateway.dev/v1";
+      const gateway = new Gateway(client);
+      expect(gateway.baseUrl).toBe("https://base.gateway.dev/v1");
     });
 
     it("prefers an explicit baseUrl over the env var", () => {
@@ -180,6 +188,17 @@ describe("Gateway", () => {
 
       const gateway = new Gateway(client);
       expect(await gateway.health()).toBe(true);
+    });
+
+    it("omits Authorization header on health() when apiKey is empty", async () => {
+      mockedAxios.get.mockResolvedValue({ status: 200 });
+      const gateway = new Gateway({ ...client, apiKey: "" });
+
+      expect(await gateway.health()).toBe(true);
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        `${DEFAULT_GATEWAY_URL}/health`,
+        expect.objectContaining({ headers: {} }),
+      );
     });
 
     it("returns false when both health and the models fallback fail", async () => {
