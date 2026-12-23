@@ -40,6 +40,7 @@ The SDK follows a modular client pattern where each API resource has its own cli
   - `Hub` - Schema and domain information
   - `Agent` - Agent execution
   - `Domains` - Domain listing
+  - `Gateway` - OpenAI-compatible gateway passthrough; `client.gateway.realtime` (`realtime.ts`, also `client.realtime`) streams frames over the Realtime API socket `WS /v1/ws`
 
 ### Key Features
 - **Zod Integration**: Native support for Zod schemas via `responseModel` parameter

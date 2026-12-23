@@ -403,6 +403,108 @@ npm install ws
 yarn add ws
 ```
 
+### Realtime API: a reply per video frame
+
+`client.realtime` streams frames over one websocket session on `WS /v1/ws` and returns a reply for each. It runs in Node.js, not in the browser, and needs the optional `ws` peer. Add `sharp` to send raw pixels:
+
+```bash
+npm install ws sharp
+# or
+yarn add ws sharp
+```
+
+```typescript
+import { VlmRun, type RawFrame, type RealtimeSession } from "vlmrun";
+
+const client = new VlmRun({ apiKey: "your-api-key" });
+
+async function show(session: RealtimeSession) {
+  for await (const reply of session) {
+    const { content } = reply;
+    switch (content.object) {
+      case "img.transcribe.json":
+        console.log(reply.data);
+        break;
+      case "img.transcribe.text":
+        console.log(reply.text);
+        break;
+      case "img.detect.bboxes":
+        for (const box of content.items) console.log(box.label, box.score, box.bbox_xywh);
+        break;
+      case "img.segment.masks":
+        for (const mask of content.items) console.log(mask.label, mask.bbox_xywh, mask.track_id);
+        break;
+      case "img.pose.kpts":
+        for (const person of content.items) console.log(person.score, person.kpts_xy);
+        break;
+      case "img.pose.hands3d":
+        for (const hand of content.items) console.log(hand.side, hand.kpts_xyz);
+        break;
+      case "img.ocr.lines":
+        for (const line of content.items) console.log(line.text, line.bbox_xywh);
+        break;
+      case "img.embed.vector":
+        console.log(content.embedding.length);
+        break;
+      default:
+        console.log(content);
+    }
+  }
+}
+
+async function stream(frames: AsyncIterable<RawFrame>) {
+  const session = await client.realtime.connect("roboflow/rfdetr-large", { fps: 5 });
+  const send = async () => {
+    for await (const frame of frames) await session.send(frame);
+    await session.close();
+  };
+  try {
+    await Promise.all([send(), show(session)]);
+  } finally {
+    console.log(await session.close()); // session.stats
+  }
+}
+```
+
+The [realtime example](./examples/realtime.ts) decodes a video into these frames with `ffmpeg`. Boxes, points and polygons are normalized to `[0, 1]`.
+
+| Frame | Sent as |
+| --- | --- |
+| `{ data, width, height, channels? }` | raw 8-bit pixels, RGB by default, encoded as JPEG (needs `sharp`) |
+| a `sharp` instance | encoded as JPEG |
+| `Buffer` / `Uint8Array` | already encoded image bytes, sent as they are |
+| `string` | an image file path, sent as it is |
+
+| `content.object` | Models |
+| --- | --- |
+| `img.transcribe.json` | `google/gemma4-e2b-it` with a `responseFormat` |
+| `img.detect.bboxes` | `roboflow/rfdetr-large` |
+| `img.segment.masks` | `facebook/sam3.1` (with a `prompt`; `method: "track"` adds `track_id`), `roboflow/rfdetr-seg-large` |
+| `img.pose.kpts` | `usyd-community/vitpose-plus-large` |
+| `img.pose.hands3d` | `geopavlakos/hamer` |
+| `img.ocr.lines` | `paddleocr/pp-ocrv6` |
+| `img.embed.vector` | `google/embeddinggemma-2` |
+
+| `connect(model, options)` | Does |
+| --- | --- |
+| `method` | the model's method (default: the model's default) |
+| `prompt`, `responseFormat` | text sent with every frame; a Zod schema, or a `response_format` object |
+| `fps` | frames per second to send (default and cap: the session's `max_fps`) |
+| `edge` | `"us-west"` or `"us-east"` to ask for that edge, or `"none"` to stay on the gateway (default: the nearest edge with room) |
+| `region` | `"us-west"`, `"us-central"` or `"us-east"` (default: the nearest) |
+| `extraBody` | other `session.create` fields, e.g. `{ max_tokens: 64 }` |
+| `onQueued`, `signal` | called with the queue position while waiting; an `AbortSignal` to stop waiting |
+
+| `RealtimeSession` | Does |
+| --- | --- |
+| `send(frame)` | sends a frame at the next slot at `fps` |
+| `offer(frame)` | sends only if a slot is free now; call it per frame of a live source |
+| `for await (const reply of session)`, `next()` | one `RealtimeReply` (`frameId`, `content`, `latencyMs`, `text`, `data`) per frame; keeps the newest 256 unread |
+| `latest`, `dropped`, `errors` | the last reply, how many frames the server dropped, per-frame errors |
+| `close()` | ends the session and returns `session.stats`; always call it |
+
+A refused or broken session throws a `RealtimeError` with `error_type` and `retry_after`.
+
 ## 🛠️ Examples
 
 Check out the [examples](./examples) directory for more detailed usage examples:
@@ -412,6 +514,7 @@ Check out the [examples](./examples) directory for more detailed usage examples:
 - [Predictions](./examples/predictions.ts) - Make predictions with different types of inputs
 - [Feedback](./examples/feedback.ts) - Submit feedback for predictions
 - [System One](./examples/systemone.ts) - Typed forestries over HTTP and websockets
+- [Realtime](./examples/realtime.ts) - Stream a video and get a reply per frame
 
 ## 🔑 Authentication
 

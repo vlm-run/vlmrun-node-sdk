@@ -15,7 +15,8 @@ interface PendingRead {
   reject: (error: Error) => void;
 }
 
-async function loadWs(): Promise<typeof import("ws")> {
+/** Load the optional `ws` peer dependency. */
+export async function loadWs(): Promise<typeof import("ws")> {
   try {
     // A dynamic import resolves from both the CJS and the ESM build; a bare
     // require() throws inside the ESM bundle.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* **realtime:** Realtime API sessions on `client.realtime` (also `client.gateway.realtime`) — `connect()` opens a session on `WS /v1/ws`, `send()` / `offer()` stream frames, and iterating the session yields a reply per frame. Needs the optional `ws` peer, plus `sharp` for raw pixel frames.
+
 ## 1.4.0 (2026-10-08)
 
 ### Features
