@@ -14,6 +14,7 @@ import { Datasets } from "./client/datasets";
 import { Hub } from "./client/hub";
 import { Agent } from "./client/agent";
 import { Gateway } from "./client/gateway";
+import type { Realtime } from "./client/realtime";
 import { Skills } from "./client/skills";
 import { Executions } from "./client/executions";
 import { Domains } from "./client/domains";
@@ -29,6 +30,7 @@ export * from "./client/fine_tuning";
 export * from "./client/exceptions";
 export * from "./client/agent";
 export * from "./client/gateway";
+export * from "./client/realtime";
 export * from "./client/skills";
 export * from "./client/executions";
 export * from "./client/artifacts";
@@ -90,6 +92,13 @@ export class VlmRun {
     this.executions = new Executions(this.client);
     this.domains = new Domains(this.client);
     this.artifacts = new Artifacts(this.client);
+  }
+
+  /**
+   * Realtime API sessions; the same resource as `gateway.realtime`.
+   */
+  get realtime(): Realtime {
+    return this.gateway.realtime;
   }
 
   /**

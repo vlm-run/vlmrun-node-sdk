@@ -64,3 +64,27 @@ jobs:
 
       - name: Run tests
         run: npm run test
+
+  smoke:
+    name: smoke (realtime)
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 15
+    environment: prod
+    concurrency: smoke-${{ github.ref }}
+    env:
+      VLMRUN_API_KEY: ${{ secrets.VLMRUN_API_KEY }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run smoke tests
+        run: npm run test:smoke

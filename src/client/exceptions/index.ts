@@ -276,3 +276,49 @@ export class NetworkError extends APIError {
     Object.setPrototypeOf(this, NetworkError.prototype);
   }
 }
+
+/**
+ * Exception raised for an `error` event on a Realtime API session.
+ */
+export class RealtimeError extends APIError {
+  /**
+   * The gateway's `error` event
+   */
+  event: Record<string, unknown>;
+
+  constructor(
+    message = "Realtime session error",
+    error_type = "realtime_error",
+    event: Record<string, unknown> = {},
+    suggestion?: string
+  ) {
+    super(message, undefined, undefined, undefined, error_type, suggestion);
+    this.event = event;
+    Object.setPrototypeOf(this, RealtimeError.prototype);
+  }
+
+  /**
+   * Build the error from the gateway's `error` event.
+   */
+  static fromEvent(event: Record<string, unknown>): RealtimeError {
+    return new RealtimeError(
+      typeof event.message === "string" && event.message ? event.message : undefined,
+      typeof event.error_type === "string" && event.error_type ? event.error_type : undefined,
+      event
+    );
+  }
+
+  /**
+   * The frame the error is for, or null for a session-level error.
+   */
+  get frame(): number | null {
+    return typeof this.event.frame === "number" ? this.event.frame : null;
+  }
+
+  /**
+   * Seconds to wait before a retry, when the gateway gives one.
+   */
+  get retryAfter(): number | null {
+    return typeof this.event.retry_after === "number" ? this.event.retry_after : null;
+  }
+}
