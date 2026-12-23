@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (2026-12-23)
+
+### Features
+
+* **realtime:** Realtime API sessions on `client.realtime` (also `client.gateway.realtime`): `connect(model, { method, prompt, responseFormat, fps, edge, region })`, `send` / `offer` frames, `for await` replies, `close()` returns `session.stats`. Follows edge redirects and falls back to the gateway once. Needs the optional `ws` peer.
+
 ## 1.4.0 (2026-10-08)
 
 ### Features

@@ -403,6 +403,87 @@ npm install ws
 yarn add ws
 ```
 
+### Realtime API: a reply per video frame
+
+`client.realtime` streams frames over one session on `WS {gateway}/ws` and gets a reply per frame. It needs the optional `ws` peer (`npm install ws`).
+
+```typescript
+import { readFileSync } from "fs";
+import { VlmRun, Reply } from "vlmrun";
+
+const client = new VlmRun({ apiKey: "your-api-key" });
+
+function show(reply: Reply): void {
+  const c = reply.content;
+  switch (c.object) {
+    case "img.transcribe.json":
+      return console.log(reply.data);
+    case "img.transcribe.text":
+      return console.log(c.text);
+    case "img.detect.bboxes":
+      return c.items.forEach((b: any) => console.log(b.label, b.score, b.bbox_xywh));
+    case "img.segment.masks":
+      return c.items.forEach((m: any) => console.log(m.label, m.score, m.bbox_xywh, m.track_id));
+    case "img.pose.kpts":
+      return c.items.forEach((p: any) => console.log(p.score, p.kpts_xy));
+    case "img.pose.hands3d":
+      return c.items.forEach((h: any) => console.log(h.side, h.kpts_xyz));
+    case "img.ocr.lines":
+      return c.items.forEach((l: any) => console.log(l.text, l.bbox_xywh));
+    case "img.embed.vector":
+      return console.log(c.embedding.length);
+    default:
+      return console.log(c);
+  }
+}
+
+const session = await client.realtime.connect("roboflow/rfdetr-large", { fps: 5 });
+const replies = (async () => {
+  for await (const reply of session) show(reply);
+})();
+try {
+  for (const path of ["frame-0.jpg", "frame-1.jpg", "frame-2.jpg"]) {
+    await session.send(readFileSync(path));
+  }
+} finally {
+  await session.close();
+}
+await replies;
+console.log(session.stats);
+```
+
+`send` and `offer` take JPEG bytes (`Buffer`, `Uint8Array`, `ArrayBuffer`) or an image file path. Boxes, points and polygons are normalized to `[0, 1]`.
+
+| `content.object` | Models |
+| --- | --- |
+| `img.transcribe.json` | `google/gemma4-e2b-it` with a `responseFormat` |
+| `img.detect.bboxes` | `roboflow/rfdetr-large` |
+| `img.segment.masks` | `facebook/sam3.1` (with a `prompt`; `method: "track"` adds `track_id`), `roboflow/rfdetr-seg-large` |
+| `img.pose.kpts` | `usyd-community/vitpose-plus-large` |
+| `img.pose.hands3d` | `geopavlakos/hamer` |
+| `img.ocr.lines` | `paddleocr/pp-ocrv6` |
+| `img.embed.vector` | `google/embeddinggemma-2` |
+
+| `connect(model, options)` | Does |
+| --- | --- |
+| `method` | the model's method (default: the model's default) |
+| `prompt`, `responseFormat` | text sent with every frame; a Zod schema or a `json_schema` response format |
+| `fps` | frames per second to send (default and cap: the session's `max_fps`) |
+| `edge` | `"us-west"` or `"us-east"` to ask for that edge, or `"none"` to stay on the gateway (default: the nearest edge with room) |
+| `region` | `"us-west"`, `"us-central"` or `"us-east"` (default: the nearest) |
+| `extraBody` | other `session.create` fields, sent as-is (`max_tokens`, `method_params`) |
+| `signal` | an `AbortSignal` that cancels the open, including a wait in the session queue |
+
+| `RealtimeSession` | Does |
+| --- | --- |
+| `send(frame)` | sends a frame at the next slot at `fps` |
+| `offer(frame)` | sends only if a slot is free now; call it per frame of a live source |
+| `for await (const reply of session)` | one `Reply` (`frameId`, `content`, `latencyMs`, `text`, `data`) per frame |
+| `latest`, `dropped`, `errors` | the last reply, frames the server dropped, per-frame `RealtimeError`s |
+| `close()` | ends the session, returns `session.stats` |
+
+`connect` waits in the session queue, follows an edge redirect, and falls back to the gateway once. A refused session rejects with a `RealtimeError` (`error_type`, `frame`, `retryAfter`).
+
 ## 🛠️ Examples
 
 Check out the [examples](./examples) directory for more detailed usage examples:
