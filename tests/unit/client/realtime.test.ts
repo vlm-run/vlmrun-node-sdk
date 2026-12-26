@@ -3,6 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import sharp from "sharp";
 import { z } from "zod";
+import { z as z3 } from "zod/v3";
 
 import {
   APIError,
@@ -104,6 +105,16 @@ describe("opening a session", () => {
       model: "facebook/sam3.1",
     });
     await Promise.all([unset, high, low].map((session) => session.close()));
+  });
+
+  it("takes a Zod 3 schema as responseFormat", async () => {
+    const gateway = await startGateway({ redirect: false });
+    const responseFormat = z3.object({ caption: z3.string() });
+    const session = await realtime(gateway.url()).connect("m", { responseFormat });
+    await session.close();
+    expect(gateway.creates[0].response_format).toMatchObject({
+      json_schema: { schema: { properties: { caption: { type: "string" } } } },
+    });
   });
 
   it("passes a response_format object through unchanged", async () => {

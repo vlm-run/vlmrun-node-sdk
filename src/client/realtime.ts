@@ -3,9 +3,8 @@
  */
 
 import { promises as fs } from "fs";
-import type { ZodType } from "zod";
 
-import { convertToJsonSchema } from "../utils/utils";
+import { convertToJsonSchema, type ZodSchema } from "../utils/utils";
 import type { Client } from "./base_requestor";
 import {
   ConfigurationError,
@@ -55,7 +54,7 @@ export interface RealtimeConnectOptions {
   /** Text sent with every frame. */
   prompt?: string;
   /** A Zod schema for the reply, or an OpenAI-style `response_format` object. */
-  responseFormat?: ZodType | Record<string, any>;
+  responseFormat?: ZodSchema | Record<string, any>;
   /** Frames per second to send. Defaults to, and is capped at, the session's `max_fps`. */
   fps?: number;
   /** Defaults to the nearest edge with room. */
@@ -122,7 +121,7 @@ async function loadSharp(): Promise<typeof import("sharp")["default"]> {
 }
 
 function toResponseFormat(
-  format: ZodType | Record<string, any> | undefined,
+  format: ZodSchema | Record<string, any> | undefined,
 ): Record<string, any> | undefined {
   if (typeof (format as any)?.safeParse !== "function") {
     return format as Record<string, any> | undefined;
