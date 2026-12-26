@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Bug Fixes
+
+* **deps:** Clear all `npm audit` findings. `zod` moves to 4 and `tar` to 8, which requires Node.js 22 or later. `responseModel` accepts Zod 3 and Zod 4 schemas.
+
 ## 1.4.0 (2026-10-08)
 
 ### Features
