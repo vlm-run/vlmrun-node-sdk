@@ -1,4 +1,4 @@
-import { ZodType } from "zod";
+import type { ZodSchema } from "../utils/utils";
 
 export type JobStatus = string;
 
@@ -382,7 +382,7 @@ export type RequestMetadataInput = RequestMetadata | RequestMetadataParams;
 
 export type GenerationConfigParams = {
   detail?: "auto" | "hi" | "lo";
-  responseModel?: ZodType;
+  responseModel?: ZodSchema;
   zodToJsonParams?: any;
   jsonSchema?: Record<string, any> | null;
   skills?: AgentSkillInput[];
@@ -724,7 +724,7 @@ export interface AgentCreationResponse {
 
 export type AgentExecutionConfigParams = {
   prompt?: string;
-  responseModel?: ZodType;
+  responseModel?: ZodSchema;
   jsonSchema?: Record<string, any>;
   skills?: AgentSkillInput[];
   serviceTier?: "auto" | "default" | "standard" | "flex" | "priority" | null;
@@ -770,7 +770,7 @@ export class AgentExecutionConfig {
 
 export type AgentCreationConfigParams = {
   prompt?: string;
-  responseModel?: ZodType;
+  responseModel?: ZodSchema;
   jsonSchema?: Record<string, any>;
   skills?: AgentSkillInput[];
   serviceTier?: "auto" | "default" | "standard" | "flex" | "priority" | null;
