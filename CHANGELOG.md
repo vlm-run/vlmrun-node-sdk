@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+* **realtime:** Realtime API sessions on `client.realtime` (also `client.gateway.realtime`) — `connect()` opens a session on `WS /v1/ws`, `send()` / `offer()` stream frames, and iterating the session yields a reply per frame. Needs the optional `ws` peer, plus `sharp` for raw pixel frames.
+
 ### Bug Fixes
 
 * **deps:** Clear all `npm audit` findings. `zod` moves to 4 and `tar` to 8, which requires Node.js 22 or later. `responseModel` accepts Zod 3 and Zod 4 schemas.

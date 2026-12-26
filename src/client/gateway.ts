@@ -14,6 +14,7 @@
 import axios from "axios";
 import { Client } from "./base_requestor";
 import { DependencyError } from "./exceptions";
+import { Realtime, realtimeUrl } from "./realtime";
 import { SystemOne } from "./systemone";
 
 /**
@@ -40,6 +41,7 @@ export class Gateway {
   private _baseUrl: string;
   private _openaiClient: any = null;
   private _systemone: SystemOne | null = null;
+  private _realtime: Realtime | null = null;
 
   /**
    * Initialize the Gateway resource.
@@ -233,6 +235,35 @@ export class Gateway {
       timeoutMs: this.client.timeout,
     });
     return this._systemone;
+  }
+
+  /**
+   * Realtime API sessions on this gateway's `/ws` socket. Also available as
+   * `client.realtime`.
+   *
+   * @example
+   * ```typescript
+   * import { VlmRun } from "vlmrun";
+   *
+   * const client = new VlmRun({ apiKey: "your-key" });
+   * const session = await client.realtime.connect("roboflow/rfdetr-large");
+   * try {
+   *   await session.send("frame.jpg");
+   *   const { value: reply } = await session.next();
+   *   console.log(reply?.content);
+   * } finally {
+   *   await session.close();
+   * }
+   * ```
+   *
+   * @returns Realtime resource pointed at `{gateway}/ws`. Connecting needs the
+   *   optional `ws` package.
+   */
+  get realtime(): Realtime {
+    if (!this._realtime) {
+      this._realtime = new Realtime(this.client, realtimeUrl(this.baseUrl));
+    }
+    return this._realtime;
   }
 
   /**
